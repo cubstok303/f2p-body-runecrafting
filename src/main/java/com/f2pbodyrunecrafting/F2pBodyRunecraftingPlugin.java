@@ -1,9 +1,15 @@
 package com.f2pbodyrunecrafting;
 
 import com.google.inject.Provides;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
+import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameTick;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
@@ -19,25 +25,56 @@ import net.runelite.client.plugins.PluginDescriptor;
 )
 public class F2pBodyRunecraftingPlugin extends Plugin
 {
+	// Free-to-play sceptre maximum. Replaced by the value from the recharge message when one is seen.
+	private static final int DEFAULT_MAX_CHARGES = 10;
+	private static final int UNKNOWN = -1;
+
+	// Chat patterns, taken from the reference plugin. Regular and imbued sceptres share the same text.
+	private static final Pattern EMPTY = Pattern.compile(
+			"Your (imbued )?Skull Sceptre has run out of charges\\. You must use some more sceptre pieces or fragments on it to recharge it\\.",
+			Pattern.CASE_INSENSITIVE);
+	private static final Pattern TELEPORT = Pattern.compile(
+			"Your (imbued )?Skull Sceptre has (?<charges>.+) charges? left\\.",
+			Pattern.CASE_INSENSITIVE);
+	private static final Pattern CHECK = Pattern.compile(
+			"Concentrating deeply, you divine that the sceptre has (?<charges>.+) charges? left\\.",
+			Pattern.CASE_INSENSITIVE);
+	private static final Pattern MAX_RECHARGE = Pattern.compile(
+			"You charge the (imbued )?Skull Sceptre with .*\\. It now contains the maximum number of charges, (?<charges>\\d+)\\.",
+			Pattern.CASE_INSENSITIVE);
+	private static final Pattern PARTIAL_RECHARGE = Pattern.compile(
+			"You charge the (imbued )?Skull Sceptre with .*\\. It now contains (?<charges>.+) charges?\\.",
+			Pattern.CASE_INSENSITIVE);
+
+	private static final Map<String, Integer> WORD_NUMBERS = Map.ofEntries(
+			Map.entry("one", 1), Map.entry("two", 2), Map.entry("three", 3), Map.entry("four", 4),
+			Map.entry("five", 5), Map.entry("six", 6), Map.entry("seven", 7), Map.entry("eight", 8),
+			Map.entry("nine", 9), Map.entry("ten", 10));
+
 	@Inject
 	private Client client;
 
 	@Inject
 	private F2pBodyRunecraftingConfig config;
 
-	private int lastEnergyPercent = -1;
+	private int lastEnergyPercent = UNKNOWN;
+
+	// Last known sceptre state. Kept through shutdown so a restart within the session does not reset it.
+	private int sceptreCharges = UNKNOWN;
+	private int sceptreMaxCharges = DEFAULT_MAX_CHARGES;
 
 	@Override
 	protected void startUp()
 	{
-		lastEnergyPercent = -1;
+		lastEnergyPercent = UNKNOWN;
+		sceptreCharges = UNKNOWN;
+		sceptreMaxCharges = DEFAULT_MAX_CHARGES;
 		log.debug("F2P Body Runecrafting started");
 	}
 
 	@Override
 	protected void shutDown()
 	{
-		lastEnergyPercent = -1;
 		log.debug("F2P Body Runecrafting stopped");
 	}
 
@@ -50,6 +87,89 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 		{
 			lastEnergyPercent = percent;
 			log.debug("Run energy: {}%", percent);
+		}
+	}
+
+	@Subscribe
+	public void onChatMessage(ChatMessage event)
+	{
+		String message = event.getMessage();
+
+		// Only log messages that mention the sceptre, so the terminal stays readable
+		if (!message.toLowerCase(Locale.ROOT).contains("sceptre"))
+		{
+			return;
+		}
+		log.debug("Sceptre chat [{}]: {}", event.getType(), message);
+
+		if (EMPTY.matcher(message).find())
+		{
+			setCharges(0, "empty");
+			return;
+		}
+
+		Matcher matcher = MAX_RECHARGE.matcher(message);
+		if (matcher.find())
+		{
+			int max = parseCharges(matcher.group("charges"));
+			if (max > 0)
+			{
+				sceptreMaxCharges = max;
+				setCharges(max, "recharged to max");
+			}
+			return;
+		}
+
+		matcher = PARTIAL_RECHARGE.matcher(message);
+		if (matcher.find())
+		{
+			setChargesFromText(matcher.group("charges"), "recharged");
+			return;
+		}
+
+		matcher = CHECK.matcher(message);
+		if (matcher.find())
+		{
+			setChargesFromText(matcher.group("charges"), "divined");
+			return;
+		}
+
+		matcher = TELEPORT.matcher(message);
+		if (matcher.find())
+		{
+			setChargesFromText(matcher.group("charges"), "teleport");
+		}
+	}
+
+	private void setChargesFromText(String text, String source)
+	{
+		int charges = parseCharges(text);
+		if (charges == UNKNOWN)
+		{
+			log.debug("Could not read sceptre charges from '{}' ({})", text, source);
+			return;
+		}
+		setCharges(charges, source);
+	}
+
+	private void setCharges(int charges, String source)
+	{
+		sceptreCharges = charges;
+		log.debug("Sceptre charges: {} of {} ({})", sceptreCharges, sceptreMaxCharges, source);
+	}
+
+	// Accepts digits or the words one to ten. Returns UNKNOWN for anything else.
+	private static int parseCharges(String text)
+	{
+		String trimmed = text.trim().toLowerCase(Locale.ROOT);
+		try
+		{
+			return Integer.parseInt(trimmed);
+		}
+		catch (NumberFormatException e)
+		{
+			Integer word = WORD_NUMBERS.get(trimmed);
+			return word == null ? UNKNOWN : word;
 		}
 	}
 
