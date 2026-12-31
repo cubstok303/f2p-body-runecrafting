@@ -123,6 +123,30 @@ public interface F2pBodyRunecraftingConfig extends Config
 		return Color.RED;
 	}
 
+	@ConfigItem(
+			keyName = "sceptreCharges",
+			name = "Sceptre charges",
+			description = "Saved sceptre charge count. -1 means unknown.",
+			hidden = true,
+			position = 99
+	)
+	default int sceptreCharges()
+	{
+		return -1;
+	}
+
+	@ConfigItem(
+			keyName = "sceptreMaxCharges",
+			name = "Sceptre max charges",
+			description = "Saved sceptre maximum charges.",
+			hidden = true,
+			position = 100
+	)
+	default int sceptreMaxCharges()
+	{
+		return 10;
+	}
+
 	enum SceptreThreshold
 	{
 		ZERO(0),

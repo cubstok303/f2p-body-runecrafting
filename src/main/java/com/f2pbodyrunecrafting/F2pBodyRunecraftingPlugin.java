@@ -25,8 +25,9 @@ import net.runelite.client.plugins.PluginDescriptor;
 )
 public class F2pBodyRunecraftingPlugin extends Plugin
 {
-	// Free-to-play sceptre maximum. Replaced by the value from the recharge message when one is seen.
+	// Free-to-play sceptre maximum, used until a recharge message reports the real max.
 	private static final int DEFAULT_MAX_CHARGES = 10;
+	private static final String CONFIG_GROUP = "f2p-body-runecrafting";
 	private static final int UNKNOWN = -1;
 
 	// Chat patterns, taken from the reference plugin. Regular and imbued sceptres share the same text.
@@ -57,9 +58,12 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	@Inject
 	private F2pBodyRunecraftingConfig config;
 
+	@Inject
+	private ConfigManager configManager;
+
 	private int lastEnergyPercent = UNKNOWN;
 
-	// Last known sceptre state. Kept through shutdown so a restart within the session does not reset it.
+	// Sceptre state. Loaded from config on startup and saved on every change.
 	private int sceptreCharges = UNKNOWN;
 	private int sceptreMaxCharges = DEFAULT_MAX_CHARGES;
 
@@ -67,9 +71,9 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	protected void startUp()
 	{
 		lastEnergyPercent = UNKNOWN;
-		sceptreCharges = UNKNOWN;
-		sceptreMaxCharges = DEFAULT_MAX_CHARGES;
-		log.debug("F2P Body Runecrafting started");
+		sceptreCharges = config.sceptreCharges();
+		sceptreMaxCharges = config.sceptreMaxCharges();
+		log.debug("F2P Body Runecrafting started. Loaded sceptre charges: {} of {}", sceptreCharges, sceptreMaxCharges);
 	}
 
 	@Override
@@ -95,7 +99,7 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	{
 		String message = event.getMessage();
 
-		// Only log messages that mention the sceptre, so the terminal stays readable
+		// Debug only: logs sceptre messages so parsing can be checked. Remove before release.
 		if (!message.toLowerCase(Locale.ROOT).contains("sceptre"))
 		{
 			return;
@@ -114,7 +118,7 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 			int max = parseCharges(matcher.group("charges"));
 			if (max > 0)
 			{
-				sceptreMaxCharges = max;
+				setMaxCharges(max);
 				setCharges(max, "recharged to max");
 			}
 			return;
@@ -155,7 +159,14 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	private void setCharges(int charges, String source)
 	{
 		sceptreCharges = charges;
+		configManager.setConfiguration(CONFIG_GROUP, "sceptreCharges", charges);
 		log.debug("Sceptre charges: {} of {} ({})", sceptreCharges, sceptreMaxCharges, source);
+	}
+
+	private void setMaxCharges(int max)
+	{
+		sceptreMaxCharges = max;
+		configManager.setConfiguration(CONFIG_GROUP, "sceptreMaxCharges", max);
 	}
 
 	// Accepts digits or the words one to ten. Returns UNKNOWN for anything else.
