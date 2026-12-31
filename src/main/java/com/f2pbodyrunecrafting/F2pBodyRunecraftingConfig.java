@@ -1,11 +1,11 @@
-package com.example;
+package com.f2pbodyrunecrafting;
 
 import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 
-@ConfigGroup("example")
-public interface ExampleConfig extends Config
+@ConfigGroup("f2p-body-runecrafting")
+public interface F2pBodyRunecraftingConfig extends Config
 {
 	@ConfigItem(
 		keyName = "greeting",
