@@ -4,7 +4,9 @@ import com.google.inject.Provides;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
+import net.runelite.api.events.GameTick;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 
@@ -23,16 +25,32 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	@Inject
 	private F2pBodyRunecraftingConfig config;
 
+	private int lastEnergyPercent = -1;
+
 	@Override
 	protected void startUp()
 	{
+		lastEnergyPercent = -1;
 		log.debug("F2P Body Runecrafting started");
 	}
 
 	@Override
 	protected void shutDown()
 	{
+		lastEnergyPercent = -1;
 		log.debug("F2P Body Runecrafting stopped");
+	}
+
+	@Subscribe
+	public void onGameTick(GameTick tick)
+	{
+		// Energy is 0 to 10000 in game units, so divide by 100 for a percentage
+		int percent = client.getEnergy() / 100;
+		if (percent != lastEnergyPercent)
+		{
+			lastEnergyPercent = percent;
+			log.debug("Run energy: {}%", percent);
+		}
 	}
 
 	@Provides
