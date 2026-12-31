@@ -7,10 +7,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
-import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
+import net.runelite.api.InventoryID;
+import net.runelite.api.Item;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.plugins.Plugin;
@@ -25,10 +27,25 @@ import net.runelite.client.plugins.PluginDescriptor;
 )
 public class F2pBodyRunecraftingPlugin extends Plugin
 {
+	private static final String CONFIG_GROUP = "f2p-body-runecrafting";
+
 	// Free-to-play sceptre maximum, used until a recharge message reports the real max.
 	private static final int DEFAULT_MAX_CHARGES = 10;
-	private static final String CONFIG_GROUP = "f2p-body-runecrafting";
 	private static final int UNKNOWN = -1;
+
+	// Not in the gameval ItemID class in this RuneLite version. Values confirmed in-game with developer mode.
+	private static final int BONE_FRAGMENTS = 25139;
+	private static final int ENERGY_POTION_4_DOSE = 3008;
+	private static final int ENERGY_POTION_3_DOSE = 3010;
+	private static final int ENERGY_POTION_2_DOSE = 3012;
+	private static final int ENERGY_POTION_1_DOSE = 3014;
+
+	// Energy potion item IDs mapped to their dose count.
+	private static final Map<Integer, Integer> POTION_DOSES = Map.of(
+			ENERGY_POTION_4_DOSE, 4,
+			ENERGY_POTION_3_DOSE, 3,
+			ENERGY_POTION_2_DOSE, 2,
+			ENERGY_POTION_1_DOSE, 1);
 
 	// Chat patterns, taken from the reference plugin. Regular and imbued sceptres share the same text.
 	private static final Pattern EMPTY = Pattern.compile(
@@ -67,12 +84,18 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	private int sceptreCharges = UNKNOWN;
 	private int sceptreMaxCharges = DEFAULT_MAX_CHARGES;
 
+	// Item counts from the inventory and bank. Each is updated only when its container changes.
+	private ContainerCounts inventoryCounts = new ContainerCounts();
+	private ContainerCounts bankCounts = new ContainerCounts();
+
 	@Override
 	protected void startUp()
 	{
 		lastEnergyPercent = UNKNOWN;
 		sceptreCharges = config.sceptreCharges();
 		sceptreMaxCharges = config.sceptreMaxCharges();
+		inventoryCounts = new ContainerCounts();
+		bankCounts = new ContainerCounts();
 		log.debug("F2P Body Runecrafting started. Loaded sceptre charges: {} of {}", sceptreCharges, sceptreMaxCharges);
 	}
 
@@ -91,6 +114,23 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 		{
 			lastEnergyPercent = percent;
 			log.debug("Run energy: {}%", percent);
+		}
+	}
+
+	@Subscribe
+	public void onItemContainerChanged(ItemContainerChanged event)
+	{
+		int containerId = event.getContainerId();
+
+		if (containerId == InventoryID.INVENTORY.getId())
+		{
+			inventoryCounts = countItems(event.getItemContainer().getItems());
+			log.debug("Inventory: {}", inventoryCounts);
+		}
+		else if (containerId == InventoryID.BANK.getId())
+		{
+			bankCounts = countItems(event.getItemContainer().getItems());
+			log.debug("Bank: {}", bankCounts);
 		}
 	}
 
@@ -169,6 +209,35 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 		configManager.setConfiguration(CONFIG_GROUP, "sceptreMaxCharges", max);
 	}
 
+	// Counts bone fragments and energy potions by dose. Each potion is its own item in the bank,
+	// so each one adds 1 to its dose count. Bone fragments stack, so their quantity is added.
+	private static ContainerCounts countItems(Item[] items)
+	{
+		ContainerCounts counts = new ContainerCounts();
+		if (items == null)
+		{
+			return counts;
+		}
+
+		for (Item item : items)
+		{
+			if (item == null)
+			{
+				continue;
+			}
+
+			int id = item.getId();
+			if (id == BONE_FRAGMENTS)
+			{
+				counts.bones += item.getQuantity();
+			}
+			else if (POTION_DOSES.containsKey(id))
+			{
+				counts.potions[POTION_DOSES.get(id)] += item.getQuantity();			}
+		}
+		return counts;
+	}
+
 	// Accepts digits or the words one to ten. Returns UNKNOWN for anything else.
 	private static int parseCharges(String text)
 	{
@@ -188,5 +257,22 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	F2pBodyRunecraftingConfig provideConfig(ConfigManager configManager)
 	{
 		return configManager.getConfig(F2pBodyRunecraftingConfig.class);
+	}
+
+	// Bone fragment count, plus the number of potions at each dose count (index 1 to 4).
+	private static class ContainerCounts
+	{
+		int bones;
+		int[] potions = new int[5];
+
+		@Override
+		public String toString()
+		{
+			return "bones=" + bones
+					+ ", 4-dose=" + potions[4]
+					+ ", 3-dose=" + potions[3]
+					+ ", 2-dose=" + potions[2]
+					+ ", 1-dose=" + potions[1];
+		}
 	}
 }
