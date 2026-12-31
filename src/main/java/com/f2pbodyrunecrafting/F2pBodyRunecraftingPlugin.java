@@ -1,6 +1,8 @@
 package com.f2pbodyrunecrafting;
 
 import com.google.inject.Provides;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -15,8 +17,10 @@ import net.runelite.api.events.GameTick;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.ui.overlay.OverlayManager;
 
 @Slf4j
 @PluginDescriptor(
@@ -32,6 +36,12 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	// Free-to-play sceptre maximum, used until a recharge message reports the real max.
 	private static final int DEFAULT_MAX_CHARGES = 10;
 	private static final int UNKNOWN = -1;
+
+	// Stamina rules from the spec.
+	private static final int FULL_ENERGY = 100;
+	private static final int DOSE_AMOUNT = 15;
+	private static final int MAX_DOSES = 4;
+	private static final int DRINK_CUTOFF = 85;
 
 	// Not in the gameval ItemID class in this RuneLite version. Values confirmed in-game with developer mode.
 	private static final int BONE_FRAGMENTS = 25139;
@@ -78,6 +88,12 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	@Inject
 	private ConfigManager configManager;
 
+	@Inject
+	private OverlayManager overlayManager;
+
+	@Inject
+	private F2pBodyRunecraftingOverlay overlay;
+
 	private int lastEnergyPercent = UNKNOWN;
 
 	// Sceptre state. Loaded from config on startup and saved on every change.
@@ -88,6 +104,9 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	private ContainerCounts inventoryCounts = new ContainerCounts();
 	private ContainerCounts bankCounts = new ContainerCounts();
 
+	// False until the bank has been read this session, so the bank lines are not shown as "none in bank" before that.
+	private boolean bankSeen = false;
+
 	@Override
 	protected void startUp()
 	{
@@ -96,12 +115,16 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 		sceptreMaxCharges = config.sceptreMaxCharges();
 		inventoryCounts = new ContainerCounts();
 		bankCounts = new ContainerCounts();
+		bankSeen = false;
+		overlayManager.add(overlay);
+		recomputeWidget();
 		log.debug("F2P Body Runecrafting started. Loaded sceptre charges: {} of {}", sceptreCharges, sceptreMaxCharges);
 	}
 
 	@Override
 	protected void shutDown()
 	{
+		overlayManager.remove(overlay);
 		log.debug("F2P Body Runecrafting stopped");
 	}
 
@@ -114,6 +137,7 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 		{
 			lastEnergyPercent = percent;
 			log.debug("Run energy: {}%", percent);
+			recomputeWidget();
 		}
 	}
 
@@ -126,11 +150,23 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 		{
 			inventoryCounts = countItems(event.getItemContainer().getItems());
 			log.debug("Inventory: {}", inventoryCounts);
+			recomputeWidget();
 		}
 		else if (containerId == InventoryID.BANK.getId())
 		{
 			bankCounts = countItems(event.getItemContainer().getItems());
+			bankSeen = true;
 			log.debug("Bank: {}", bankCounts);
+			recomputeWidget();
+		}
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (CONFIG_GROUP.equals(event.getGroup()))
+		{
+			recomputeWidget();
 		}
 	}
 
@@ -201,16 +237,124 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 		sceptreCharges = charges;
 		configManager.setConfiguration(CONFIG_GROUP, "sceptreCharges", charges);
 		log.debug("Sceptre charges: {} of {} ({})", sceptreCharges, sceptreMaxCharges, source);
+		recomputeWidget();
 	}
 
 	private void setMaxCharges(int max)
 	{
 		sceptreMaxCharges = max;
 		configManager.setConfiguration(CONFIG_GROUP, "sceptreMaxCharges", max);
+		recomputeWidget();
 	}
 
-	// Counts bone fragments and energy potions by dose. Each potion is its own item in the bank,
-	// so each one adds 1 to its dose count. Bone fragments stack, so their quantity is added.
+	// Rebuilds the widget lines from the stored state. Runs only when something changes, not every frame.
+	private void recomputeWidget()
+	{
+		overlay.setLines(buildWidgetLines());
+	}
+
+	private List<String> buildWidgetLines()
+	{
+		List<String> lines = new ArrayList<>();
+
+		if (sceptreCharges == UNKNOWN)
+		{
+			lines.add("Divine sceptre to read charges");
+			return lines;
+		}
+
+		boolean staminaKnown = lastEnergyPercent >= 0;
+		int stamina = lastEnergyPercent;
+		boolean potionCarried = totalPotions(inventoryCounts) > 0;
+
+		// Use or drink line, at most one. Use bones takes priority.
+		if (inventoryCounts.bones > 0 && sceptreCharges < sceptreMaxCharges)
+		{
+			lines.add("Use bones");
+		}
+		else if (staminaKnown && stamina <= DRINK_CUTOFF && potionCarried)
+		{
+			int doses = Math.min(dosesNeeded(stamina), availableDoses(inventoryCounts));			lines.add("Drink " + doses + (doses == 1 ? " dose" : " doses"));
+		}
+
+		// Withdraw line, at most one. Withdraw bones takes priority over withdraw stamina.
+		if (sceptreCharges <= config.sceptreThreshold().getCharges() && inventoryCounts.bones == 0)
+		{
+			if (!bankSeen || bankCounts.bones > 0)
+			{
+				lines.add("Withdraw bones");
+			}
+			else
+			{
+				lines.add("No bones in bank");
+			}
+		}
+		else if (staminaKnown && stamina <= config.staminaThreshold() && !potionCarried)
+		{
+			lines.add(withdrawStaminaLine(dosesNeeded(stamina)));
+		}
+
+		if (lines.isEmpty())
+		{
+			lines.add("ALL STOCKED");
+		}
+		return lines;
+	}
+
+	private String withdrawStaminaLine(int needed)
+	{
+		if (!bankSeen)
+		{
+			return "Withdraw stamina";
+		}
+		if (config.showPartialPotions())
+		{
+			return bankHasPotionWithAtLeast(needed) ? "Withdraw stamina" : "No potions in bank";
+		}
+		return bankCounts.potions[MAX_DOSES] > 0 ? "Withdraw stamina" : "No 4 dose potions in bank";
+	}
+
+	private boolean bankHasPotionWithAtLeast(int doses)
+	{
+		for (int d = Math.max(1, doses); d <= MAX_DOSES; d++)
+		{
+			if (bankCounts.potions[d] > 0)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// Doses needed to reach no more than 100, capped at 4.
+	private static int dosesNeeded(int stamina)
+	{
+		int doses = (FULL_ENERGY - stamina) / DOSE_AMOUNT;
+		return Math.min(MAX_DOSES, Math.max(0, doses));
+	}
+
+	private static int totalPotions(ContainerCounts counts)
+	{
+		int total = 0;
+		for (int d = 1; d <= MAX_DOSES; d++)
+		{
+			total += counts.potions[d];
+		}
+		return total;
+	}
+
+	// Doses you are carrying across all energy potions in the inventory.
+	private static int availableDoses(ContainerCounts counts)
+	{
+		int total = 0;
+		for (int d = 1; d <= MAX_DOSES; d++)
+		{
+			total += d * counts.potions[d];
+		}
+		return total;
+	}
+
+	// Counts bone fragments and energy potions by dose. Each potion stack adds its quantity to its dose count.
 	private static ContainerCounts countItems(Item[] items)
 	{
 		ContainerCounts counts = new ContainerCounts();
@@ -233,7 +377,8 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 			}
 			else if (POTION_DOSES.containsKey(id))
 			{
-				counts.potions[POTION_DOSES.get(id)] += item.getQuantity();			}
+				counts.potions[POTION_DOSES.get(id)] += item.getQuantity();
+			}
 		}
 		return counts;
 	}
