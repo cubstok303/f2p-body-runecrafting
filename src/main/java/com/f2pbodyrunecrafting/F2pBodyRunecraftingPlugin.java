@@ -15,6 +15,7 @@ import net.runelite.api.Item;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.gameval.InterfaceID;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
@@ -22,6 +23,8 @@ import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.overlay.OverlayManager;
 import java.awt.Color;
+import java.util.HashSet;
+import java.util.Set;
 
 @Slf4j
 @PluginDescriptor(
@@ -98,6 +101,9 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	@Inject
 	private F2pBodyRunecraftingTintOverlay tintOverlay;
 
+	@Inject
+	private F2pBodyRunecraftingHighlightOverlay highlightOverlay;
+
 	private int lastEnergyPercent = UNKNOWN;
 
 	// Sceptre state. Loaded from config on startup and saved on every change.
@@ -122,6 +128,7 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 		bankSeen = false;
 		overlayManager.add(overlay);
 		overlayManager.add(tintOverlay);
+		overlayManager.add(highlightOverlay);
 		recomputeWidget();
 		log.debug("F2P Body Runecrafting started. Loaded sceptre charges: {} of {}", sceptreCharges, sceptreMaxCharges);
 	}
@@ -131,6 +138,7 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	{
 		overlayManager.remove(overlay);
 		overlayManager.remove(tintOverlay);
+		overlayManager.remove(highlightOverlay);
 		log.debug("F2P Body Runecrafting stopped");
 	}
 
@@ -258,6 +266,11 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	{
 		overlay.setLines(buildWidgetLines());
 		tintOverlay.setTint(buildTint());
+		highlightOverlay.setHighlights(
+				buildInventoryHighlightIds(),
+				buildBankHighlightIds(),
+				config.inventoryHighlightColor(),
+				config.bankHighlightColor());
 	}
 
 	private List<String> buildWidgetLines()
@@ -332,6 +345,62 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 		}
 
 		return null;
+	}
+
+	// Inventory: energy potions at or below the drink cutoff, bones while the sceptre is below max.
+	private Set<Integer> buildInventoryHighlightIds()
+	{
+		Set<Integer> ids = new HashSet<>();
+		if (sceptreCharges == UNKNOWN)
+		{
+			return ids;
+		}
+
+		if (lastEnergyPercent >= 0 && lastEnergyPercent <= DRINK_CUTOFF)
+		{
+			ids.addAll(POTION_DOSES.keySet());
+		}
+		if (sceptreCharges < sceptreMaxCharges)
+		{
+			ids.add(BONE_FRAGMENTS);
+		}
+		return ids;
+	}
+
+	// Bank: only items that match a withdraw line. Nothing while the sceptre count is unknown.
+	private Set<Integer> buildBankHighlightIds()
+	{
+		Set<Integer> ids = new HashSet<>();
+		if (sceptreCharges == UNKNOWN)
+		{
+			return ids;
+		}
+
+		boolean withdrawBones = sceptreCharges <= config.sceptreThreshold().getCharges()
+				&& inventoryCounts.bones == 0;
+		if (withdrawBones)
+		{
+			ids.add(BONE_FRAGMENTS);
+			return ids;
+		}
+
+		// Withdraw stamina matches when stamina is at or below the threshold and no potion is carried.
+		boolean withdrawStamina = lastEnergyPercent >= 0
+				&& lastEnergyPercent <= config.staminaThreshold()
+				&& totalPotions(inventoryCounts) == 0;
+		if (withdrawStamina)
+		{
+			int needed = Math.max(1, dosesNeeded(lastEnergyPercent));
+			int required = config.showPartialPotions() ? needed : MAX_DOSES;
+			for (Map.Entry<Integer, Integer> entry : POTION_DOSES.entrySet())
+			{
+				if (entry.getValue() >= required)
+				{
+					ids.add(entry.getKey());
+				}
+			}
+		}
+		return ids;
 	}
 
 	// Applies a 0 to 100 percentage as the color's alpha.
