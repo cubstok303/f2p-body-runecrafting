@@ -8,8 +8,6 @@ import net.runelite.client.ui.overlay.OverlayPosition;
 import net.runelite.client.ui.overlay.OverlayPriority;
 import net.runelite.client.ui.overlay.components.ComponentConstants;
 import net.runelite.client.ui.overlay.components.TitleComponent;
-import java.awt.FontMetrics;
-import java.awt.Rectangle;
 
 import javax.inject.Inject;
 import java.awt.*;
