@@ -4,6 +4,7 @@ import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.Range;
+import net.runelite.client.config.Alpha;
 
 import java.awt.*;
 
@@ -56,50 +57,28 @@ public interface F2pBodyRunecraftingConfig extends Config
 		return false;
 	}
 
+	@Alpha
 	@ConfigItem(
-			keyName = "redTintColor",
-			name = "Critical Color",
-			description = "Color of the whole-screen tint when stamina or the sceptre is critical.",
+			keyName = "criticalTintColor",
+			name = "Critical color",
+			description = "Color and opacity of the whole-screen tint when stamina or the sceptre is critical.",
 			position = 10
 	)
-	default Color redTintColor()
+	default Color criticalTintColor()
 	{
-		return Color.RED;
+		return new Color(255, 0, 0, 50);
 	}
 
-	@Range(min = 0, max = 100)
+	@Alpha
 	@ConfigItem(
-			keyName = "redTintOpacity",
-			name = "Critical Opacity",
-			description = "Opacity of the critical screen tint, as a percentage.",
+			keyName = "lowTintColor",
+			name = "Low color",
+			description = "Color and opacity of the whole-screen tint when stamina is low but not critical.",
 			position = 11
 	)
-	default int redTintOpacity()
+	default Color lowTintColor()
 	{
-		return 50;
-	}
-
-	@ConfigItem(
-			keyName = "yellowTintColor",
-			name = "Low Color",
-			description = "Color of the whole-screen tint when stamina is low but not critical.",
-			position = 12
-	)
-	default Color yellowTintColor()
-	{
-		return Color.YELLOW;
-	}
-
-	@Range(min = 0, max = 100)
-	@ConfigItem(
-			keyName = "yellowTintOpacity",
-			name = "Low Opacity",
-			description = "Opacity of the low screen tint, as a percentage.",
-			position = 13
-	)
-	default int yellowTintOpacity()
-	{
-		return 50;
+		return new Color(255, 255, 0, 50);
 	}
 
 	@ConfigItem(

@@ -328,12 +328,12 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 		boolean staminaCritical = staminaKnown && stamina < config.redStaminaLevel();
 		if (sceptreCritical || staminaCritical)
 		{
-			return withOpacity(config.redTintColor(), config.redTintOpacity());
+			return config.criticalTintColor();
 		}
 
 		if (staminaKnown && stamina < config.staminaThreshold())
 		{
-			return withOpacity(config.yellowTintColor(), config.yellowTintOpacity());
+			return config.lowTintColor();
 		}
 
 		return null;
@@ -393,13 +393,6 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 			}
 		}
 		return ids;
-	}
-
-	// Applies a 0 to 100 percentage as the color's alpha.
-	private static Color withOpacity(Color color, int percent)
-	{
-		int alpha = Math.round(percent * 255f / 100f);
-		return new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha);
 	}
 
 	private String withdrawStaminaLine(int needed)
