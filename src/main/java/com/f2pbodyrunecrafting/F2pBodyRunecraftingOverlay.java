@@ -1,18 +1,17 @@
 package com.f2pbodyrunecrafting;
 
-import java.awt.Color;
-import java.awt.Dimension;
-import java.awt.Graphics2D;
-import java.util.List;
-import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPanel;
 import net.runelite.client.ui.overlay.OverlayPosition;
 import net.runelite.client.ui.overlay.OverlayPriority;
-import net.runelite.client.ui.overlay.components.LineComponent;
 import net.runelite.client.ui.overlay.components.ComponentConstants;
+import net.runelite.client.ui.overlay.components.LineComponent;
+
+import javax.inject.Inject;
+import java.awt.*;
+import java.util.List;
 
 public class F2pBodyRunecraftingOverlay extends OverlayPanel
 {
@@ -62,13 +61,6 @@ public class F2pBodyRunecraftingOverlay extends OverlayPanel
                     .build());
         }
 
-        Dimension size = super.render(graphics);
-        if (size != null)
-        {
-            // Thin 1 pixel black border around the panel
-            graphics.setColor(Color.BLACK);
-            graphics.drawRect(0, 0, size.width - 1, size.height - 1);
-        }
-        return size;
+        return super.render(graphics);
     }
 }

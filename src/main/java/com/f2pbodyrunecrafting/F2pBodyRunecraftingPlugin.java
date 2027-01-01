@@ -1,13 +1,6 @@
 package com.f2pbodyrunecrafting;
 
 import com.google.inject.Provides;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.InventoryID;
@@ -15,16 +8,19 @@ import net.runelite.api.Item;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.ItemContainerChanged;
-import net.runelite.api.gameval.InterfaceID;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.overlay.OverlayManager;
-import java.awt.Color;
-import java.util.HashSet;
-import java.util.Set;
+
+import javax.inject.Inject;
+import java.awt.*;
+import java.util.*;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Slf4j
 @PluginDescriptor(
@@ -150,7 +146,6 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 		if (percent != lastEnergyPercent)
 		{
 			lastEnergyPercent = percent;
-			log.debug("Run energy: {}%", percent);
 			recomputeWidget();
 		}
 	}
@@ -163,14 +158,12 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 		if (containerId == InventoryID.INVENTORY.getId())
 		{
 			inventoryCounts = countItems(event.getItemContainer().getItems());
-			log.debug("Inventory: {}", inventoryCounts);
 			recomputeWidget();
 		}
 		else if (containerId == InventoryID.BANK.getId())
 		{
 			bankCounts = countItems(event.getItemContainer().getItems());
 			bankSeen = true;
-			log.debug("Bank: {}", bankCounts);
 			recomputeWidget();
 		}
 	}
@@ -189,12 +182,11 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	{
 		String message = event.getMessage();
 
-		// Debug only: logs sceptre messages so parsing can be checked. Remove before release.
+		// Cheap early exit. Every sceptre message contains "sceptre".
 		if (!message.toLowerCase(Locale.ROOT).contains("sceptre"))
 		{
 			return;
 		}
-		log.debug("Sceptre chat [{}]: {}", event.getType(), message);
 
 		if (EMPTY.matcher(message).find())
 		{
@@ -518,15 +510,5 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	{
 		int bones;
 		int[] potions = new int[5];
-
-		@Override
-		public String toString()
-		{
-			return "bones=" + bones
-					+ ", 4-dose=" + potions[4]
-					+ ", 3-dose=" + potions[3]
-					+ ", 2-dose=" + potions[2]
-					+ ", 1-dose=" + potions[1];
-		}
 	}
 }
