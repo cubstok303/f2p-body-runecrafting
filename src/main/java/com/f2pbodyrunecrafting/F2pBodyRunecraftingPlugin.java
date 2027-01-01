@@ -21,6 +21,7 @@ import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.overlay.OverlayManager;
+import java.awt.Color;
 
 @Slf4j
 @PluginDescriptor(
@@ -94,6 +95,9 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	@Inject
 	private F2pBodyRunecraftingOverlay overlay;
 
+	@Inject
+	private F2pBodyRunecraftingTintOverlay tintOverlay;
+
 	private int lastEnergyPercent = UNKNOWN;
 
 	// Sceptre state. Loaded from config on startup and saved on every change.
@@ -117,6 +121,7 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 		bankCounts = new ContainerCounts();
 		bankSeen = false;
 		overlayManager.add(overlay);
+		overlayManager.add(tintOverlay);
 		recomputeWidget();
 		log.debug("F2P Body Runecrafting started. Loaded sceptre charges: {} of {}", sceptreCharges, sceptreMaxCharges);
 	}
@@ -125,6 +130,7 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	protected void shutDown()
 	{
 		overlayManager.remove(overlay);
+		overlayManager.remove(tintOverlay);
 		log.debug("F2P Body Runecrafting stopped");
 	}
 
@@ -251,6 +257,7 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	private void recomputeWidget()
 	{
 		overlay.setLines(buildWidgetLines());
+		tintOverlay.setTint(buildTint());
 	}
 
 	private List<String> buildWidgetLines()
@@ -299,6 +306,39 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 			lines.add("ALL STOCKED");
 		}
 		return lines;
+	}
+
+	// Returns the tint to draw, or null for none. Red takes priority over yellow.
+	private Color buildTint()
+	{
+		if (sceptreCharges == UNKNOWN)
+		{
+			return null;
+		}
+
+		boolean staminaKnown = lastEnergyPercent >= 0;
+		int stamina = lastEnergyPercent;
+
+		boolean sceptreCritical = sceptreCharges <= config.sceptreThreshold().getCharges();
+		boolean staminaCritical = staminaKnown && stamina < config.redStaminaLevel();
+		if (sceptreCritical || staminaCritical)
+		{
+			return withOpacity(config.redTintColor(), config.redTintOpacity());
+		}
+
+		if (staminaKnown && stamina < config.staminaThreshold())
+		{
+			return withOpacity(config.yellowTintColor(), config.yellowTintOpacity());
+		}
+
+		return null;
+	}
+
+	// Applies a 0 to 100 percentage as the color's alpha.
+	private static Color withOpacity(Color color, int percent)
+	{
+		int alpha = Math.round(percent * 255f / 100f);
+		return new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha);
 	}
 
 	private String withdrawStaminaLine(int needed)
