@@ -110,6 +110,9 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	private ContainerCounts inventoryCounts = new ContainerCounts();
 	private ContainerCounts bankCounts = new ContainerCounts();
 
+	// Last lines sent to the widget, so unchanged lines are not sent again.
+	private List<String> lastWidgetLines = null;
+
 	// False until the bank has been read this session, so the bank lines are not shown as "none in bank" before that.
 	private boolean bankSeen = false;
 
@@ -256,7 +259,12 @@ public class F2pBodyRunecraftingPlugin extends Plugin
 	// Rebuilds the widget lines from the stored state. Runs only when something changes, not every frame.
 	private void recomputeWidget()
 	{
-		overlay.setLines(buildWidgetLines());
+		List<String> lines = buildWidgetLines();
+		if (!lines.equals(lastWidgetLines))
+		{
+			lastWidgetLines = lines;
+			overlay.setLines(lines);
+		}
 		tintOverlay.setTint(buildTint());
 		highlightOverlay.setHighlights(
 				buildInventoryHighlightIds(),
